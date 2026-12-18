@@ -1,0 +1,619 @@
+﻿<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PoE 通貨匯率換算工具</title>
+  <style>
+    :root {
+      --bg: #111318;
+      --card: #1a1e26;
+      --border: #2c3340;
+      --text: #e6e9ef;
+      --muted: #9aa3b2;
+      --accent: #d4a656;
+      --best-bg: rgba(46, 160, 67, 0.14);
+      --best-border: #3fb950;
+      --best-text: #56d364;
+      --warn-bg: rgba(248, 81, 73, 0.12);
+      --warn-border: #f85149;
+      --input-bg: #12151b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft JhengHei", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 860px; margin: 0 auto; display: grid; gap: 16px; }
+    h1 { margin: 0; font-size: 1.5rem; color: var(--accent); }
+    h2 { margin: 0 0 12px; font-size: 1.05rem; }
+    .subtitle { margin: 4px 0 0; color: var(--muted); font-size: 0.9rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px 18px;
+    }
+    .row { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+    .field { display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 140px; }
+    label { font-size: 0.85rem; color: var(--muted); }
+    input, select, button {
+      font: inherit;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--input-bg);
+      color: var(--text);
+    }
+    input:focus, select:focus { outline: 1px solid var(--accent); border-color: var(--accent); }
+    button {
+      background: var(--accent);
+      color: #111;
+      font-weight: 600;
+      border: none;
+      cursor: pointer;
+      padding: 9px 16px;
+    }
+    button:hover { filter: brightness(1.08); }
+    button:disabled { opacity: 0.6; cursor: wait; }
+    button.secondary {
+      background: transparent;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      font-weight: 400;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--border); }
+    th { font-size: 0.82rem; color: var(--muted); font-weight: 600; }
+    td input { width: 100%; max-width: 150px; }
+    .num { font-variant-numeric: tabular-nums; }
+    .status {
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 0.88rem;
+      display: none;
+    }
+    .status.show { display: block; }
+    .status.error { background: var(--warn-bg); border: 1px solid var(--warn-border); color: #ffa198; }
+    .status.ok { background: var(--best-bg); border: 1px solid var(--best-border); color: var(--best-text); }
+    .status a { color: var(--accent); }
+    .formula {
+      font-size: 0.82rem;
+      color: var(--muted);
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px 10px;
+      margin-bottom: 10px;
+    }
+    .equiv-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+    .equiv-box {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+    }
+    .equiv-box .label { font-size: 0.8rem; color: var(--muted); }
+    .equiv-box .val { font-size: 1.2rem; font-weight: 700; margin-top: 2px; }
+    tr.best-row { background: var(--best-bg); }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: var(--best-border);
+      color: #0b160e;
+      margin-left: 6px;
+    }
+    .loss-neg { color: #ff7b72; }
+    .loss-zero { color: var(--muted); }
+    .loss-pos { color: var(--best-text); }
+    @media (max-width: 600px) {
+      .equiv-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>PoE 通貨匯率換算工具</h1>
+      <p class="subtitle">支援 Path of Exile 1 與 2，比較不同通貨收款再換回神聖石（Divine Orb）的實際損耗與最佳選擇</p>
+    </header>
+
+    <section class="card">
+      <div class="row">
+        <div class="field" style="max-width: 180px;">
+          <label for="gameSelect">遊戲版本</label>
+          <select id="gameSelect">
+            <option value="poe1">Path of Exile 1</option>
+            <option value="poe2">Path of Exile 2</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="leagueInput">聯盟名稱（League）</label>
+          <input id="leagueInput" type="text" placeholder="例如 Standard">
+        </div>
+        <div>
+          <button id="fetchBtn" type="button">自動抓取匯率</button>
+          <button id="resetBtn" type="button" class="secondary">重設預設</button>
+        </div>
+      </div>
+      <div id="statusBox" class="status" role="status" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <h2 id="ratesTitle">匯率表</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>通貨</th>
+            <th id="buyHeader">買價（市場買入 1 顆需付）</th>
+            <th id="sellHeader">賣價（市場賣出 1 顆可得）</th>
+          </tr>
+        </thead>
+        <tbody id="ratesBody"></tbody>
+      </table>
+    </section>
+
+    <section class="card">
+      <h2>裝備價值換算</h2>
+      <div class="row">
+        <div class="field">
+          <label for="itemValue">物品價值</label>
+          <input id="itemValue" type="number" min="0" step="any" value="10">
+        </div>
+        <div class="field" style="max-width: 220px;">
+          <label for="itemUnit">計價通貨</label>
+          <select id="itemUnit">
+            <option value="div">神聖石 (Divine Orb)</option>
+            <option value="ex">崇高石 (Exalted Orb)</option>
+            <option value="chaos">混沌石 (Chaos Orb)</option>
+          </select>
+        </div>
+      </div>
+      <div id="equivGrid" class="equiv-grid"></div>
+    </section>
+
+    <section class="card">
+      <h2>最划算收款比較（換回神聖石實得）</h2>
+      <div id="formulaNote" class="formula"></div>
+      <div id="compareError" class="status error"></div>
+      <table>
+        <thead>
+          <tr>
+            <th>收款通貨</th>
+            <th>應收等值數量</th>
+            <th>換回神聖石實得</th>
+            <th>相對損耗</th>
+          </tr>
+        </thead>
+        <tbody id="compareBody"></tbody>
+      </table>
+    </section>
+  </div>
+
+  <script>
+    "use strict";
+
+    const STORAGE_KEY = "poe_currency_calc_v1";
+
+    const DEFAULTS = {
+      game: "poe1",
+      itemValue: 10,
+      itemUnit: "div",
+      poe1: {
+        league: "Standard",
+        divBuy: 160,
+        divSell: 155,
+        exBuy: 15,
+        exSell: 14
+      },
+      poe2: {
+        league: "Conquerors of Wraeclast",
+        divBuy: 285,
+        divSell: 278,
+        chaosBuy: 16,
+        chaosSell: 15
+      }
+    };
+
+    const NAMES = {
+      div: "神聖石 (Divine)",
+      ex: "崇高石 (Exalted)",
+      chaos: "混沌石 (Chaos)"
+    };
+
+    function cloneDefaults() {
+      return JSON.parse(JSON.stringify(DEFAULTS));
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return cloneDefaults();
+        const parsed = JSON.parse(raw);
+        const def = cloneDefaults();
+        return {
+          game: parsed.game === "poe2" ? "poe2" : "poe1",
+          itemValue: Number(parsed.itemValue) > 0 ? Number(parsed.itemValue) : def.itemValue,
+          itemUnit: ["div", "ex", "chaos"].includes(parsed.itemUnit) ? parsed.itemUnit : def.itemUnit,
+          poe1: Object.assign(def.poe1, parsed.poe1 || {}),
+          poe2: Object.assign(def.poe2, parsed.poe2 || {})
+        };
+      } catch (_) {
+        return cloneDefaults();
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (_) {
+        // Ignore storage errors (e.g. private browsing restrictions).
+      }
+    }
+
+    function roundTo(val, digits) {
+      const f = Math.pow(10, digits);
+      return Math.round(val * f) / f;
+    }
+
+    function fmt(val, digits = 2) {
+      return Number.isFinite(val) ? val.toLocaleString("zh-TW", { maximumFractionDigits: digits, minimumFractionDigits: 0 }) : "-";
+    }
+
+    /**
+     * Pure calculation for both PoE1 (Chaos base) and PoE2 (Exalted base).
+     * Returns { error } or { equivalents, comparison, itemDiv }.
+     */
+    function calculate(cfg) {
+      const val = Number(cfg.itemValue);
+      if (!Number.isFinite(val) || val <= 0) {
+        return { error: "請輸入大於 0 的物品價值。" };
+      }
+
+      const r = cfg[cfg.game];
+      const isPoe1 = cfg.game === "poe1";
+      const divBuy = Number(r.divBuy);
+      const divSell = Number(r.divSell);
+      const secBuy = Number(isPoe1 ? r.exBuy : r.chaosBuy);
+      const secSell = Number(isPoe1 ? r.exSell : r.chaosSell);
+
+      if ([divBuy, divSell, secBuy, secSell].some(n => !Number.isFinite(n) || n <= 0)) {
+        return { error: "所有買價與賣價都必須大於 0。" };
+      }
+
+      const divMid = (divBuy + divSell) / 2;
+      const secMid = (secBuy + secSell) / 2;
+      const baseUnit = isPoe1 ? "chaos" : "ex";
+      const secUnit = isPoe1 ? "ex" : "chaos";
+
+      let baseAmount;
+      if (cfg.itemUnit === "div") baseAmount = val * divMid;
+      else if (cfg.itemUnit === secUnit) baseAmount = val * secMid;
+      else baseAmount = val;
+
+      const amounts = {
+        div: baseAmount / divMid,
+        [secUnit]: baseAmount / secMid,
+        [baseUnit]: baseAmount
+      };
+
+      const itemDiv = amounts.div;
+      const comparison = [
+        {
+          unit: "div",
+          amount: amounts.div,
+          recoveredDiv: amounts.div
+        },
+        {
+          unit: baseUnit,
+          amount: amounts[baseUnit],
+          recoveredDiv: amounts[baseUnit] / divBuy
+        },
+        {
+          unit: secUnit,
+          amount: amounts[secUnit],
+          recoveredDiv: (amounts[secUnit] * secSell) / divBuy
+        }
+      ].map(item => ({
+        ...item,
+        lossPct: ((item.recoveredDiv - itemDiv) / itemDiv) * 100
+      })).sort((a, b) => b.recoveredDiv - a.recoveredDiv);
+
+      return { amounts, comparison, itemDiv };
+    }
+
+    let state = loadState();
+
+    const el = {
+      gameSelect: document.getElementById("gameSelect"),
+      leagueInput: document.getElementById("leagueInput"),
+      fetchBtn: document.getElementById("fetchBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+      statusBox: document.getElementById("statusBox"),
+      ratesTitle: document.getElementById("ratesTitle"),
+      buyHeader: document.getElementById("buyHeader"),
+      sellHeader: document.getElementById("sellHeader"),
+      ratesBody: document.getElementById("ratesBody"),
+      itemValue: document.getElementById("itemValue"),
+      itemUnit: document.getElementById("itemUnit"),
+      equivGrid: document.getElementById("equivGrid"),
+      formulaNote: document.getElementById("formulaNote"),
+      compareError: document.getElementById("compareError"),
+      compareBody: document.getElementById("compareBody")
+    };
+
+    function showStatus(type, text, linkUrl, linkLabel) {
+      el.statusBox.className = `status show ${type}`;
+      el.statusBox.textContent = "";
+      el.statusBox.appendChild(document.createTextNode(text));
+      if (linkUrl) {
+        el.statusBox.appendChild(document.createTextNode(" "));
+        const a = document.createElement("a");
+        a.href = linkUrl;
+        a.target = "_blank";
+        a.rel = "noopener noreferrer";
+        a.textContent = linkLabel || linkUrl;
+        el.statusBox.appendChild(a);
+      }
+    }
+
+    function clearStatus() {
+      el.statusBox.className = "status";
+      el.statusBox.textContent = "";
+    }
+
+    function makeRateInput(key, value) {
+      const input = document.createElement("input");
+      input.type = "number";
+      input.min = "0";
+      input.step = "any";
+      input.value = value;
+      input.addEventListener("input", () => {
+        state[state.game][key] = input.value === "" ? "" : Number(input.value);
+        saveState();
+        renderResults();
+      });
+      return input;
+    }
+
+    function renderRatesTable() {
+      const isPoe1 = state.game === "poe1";
+      const baseName = isPoe1 ? "Chaos" : "Exalted";
+      const r = state[state.game];
+
+      el.ratesTitle.textContent = isPoe1
+        ? "匯率表（PoE 1 — 以 Chaos 為基準計價）"
+        : "匯率表（PoE 2 — 以 Exalted 為基準計價）";
+      el.buyHeader.textContent = `買價（用 ${baseName} 買 1 顆需付）`;
+      el.sellHeader.textContent = `賣價（賣出 1 顆可得 ${baseName}）`;
+
+      el.ratesBody.textContent = "";
+      const rows = isPoe1
+        ? [
+            { label: "神聖石 (Divine Orb)", buyKey: "divBuy", sellKey: "divSell" },
+            { label: "崇高石 (Exalted Orb)", buyKey: "exBuy", sellKey: "exSell" },
+            { label: "混沌石 (Chaos Orb)", fixed: "1（基準通貨）" }
+          ]
+        : [
+            { label: "神聖石 (Divine Orb)", buyKey: "divBuy", sellKey: "divSell" },
+            { label: "混沌石 (Chaos Orb)", buyKey: "chaosBuy", sellKey: "chaosSell" },
+            { label: "崇高石 (Exalted Orb)", fixed: "1（基準通貨）" }
+          ];
+
+      for (const row of rows) {
+        const tr = document.createElement("tr");
+        const tdName = document.createElement("td");
+        tdName.textContent = row.label;
+        tr.appendChild(tdName);
+
+        if (row.fixed) {
+          const tdFixed = document.createElement("td");
+          tdFixed.colSpan = 2;
+          tdFixed.style.color = "var(--muted)";
+          tdFixed.textContent = row.fixed;
+          tr.appendChild(tdFixed);
+        } else {
+          const tdBuy = document.createElement("td");
+          tdBuy.appendChild(makeRateInput(row.buyKey, r[row.buyKey]));
+          const tdSell = document.createElement("td");
+          tdSell.appendChild(makeRateInput(row.sellKey, r[row.sellKey]));
+          tr.appendChild(tdBuy);
+          tr.appendChild(tdSell);
+        }
+        el.ratesBody.appendChild(tr);
+      }
+
+      el.formulaNote.textContent = isPoe1
+        ? "計算公式：參考中間價 = (買價 + 賣價) ÷ 2。換回神聖石實得：收神聖石 = 原數量；收混沌石 = 數量 ÷ 神聖買價；收崇高石 = (數量 × 崇高賣價) ÷ 神聖買價。相對損耗 = (實得 - 物品神聖價值) ÷ 物品神聖價值。"
+        : "計算公式：參考中間價 = (買價 + 賣價) ÷ 2。換回神聖石實得：收神聖石 = 原數量；收崇高石 = 數量 ÷ 神聖買價；收混沌石 = (數量 × 混沌賣價) ÷ 神聖買價。相對損耗 = (實得 - 物品神聖價值) ÷ 物品神聖價值。";
+    }
+
+    function renderResults() {
+      const res = calculate(state);
+      el.equivGrid.textContent = "";
+      el.compareBody.textContent = "";
+
+      if (res.error) {
+        el.compareError.className = "status show error";
+        el.compareError.textContent = res.error;
+        return;
+      }
+      el.compareError.className = "status";
+      el.compareError.textContent = "";
+
+      for (const unit of ["div", "ex", "chaos"]) {
+        const box = document.createElement("div");
+        box.className = "equiv-box";
+        const lbl = document.createElement("div");
+        lbl.className = "label";
+        lbl.textContent = NAMES[unit];
+        const val = document.createElement("div");
+        val.className = "val num";
+        val.textContent = fmt(res.amounts[unit], unit === "div" ? 3 : 2);
+        box.appendChild(lbl);
+        box.appendChild(val);
+        el.equivGrid.appendChild(box);
+      }
+
+      res.comparison.forEach((row, idx) => {
+        const tr = document.createElement("tr");
+        if (idx === 0) tr.className = "best-row";
+
+        const tdName = document.createElement("td");
+        tdName.appendChild(document.createTextNode(NAMES[row.unit]));
+        if (idx === 0) {
+          const badge = document.createElement("span");
+          badge.className = "badge";
+          badge.textContent = "最划算";
+          tdName.appendChild(badge);
+        }
+
+        const tdAmt = document.createElement("td");
+        tdAmt.className = "num";
+        tdAmt.textContent = fmt(row.amount, row.unit === "div" ? 3 : 2);
+
+        const tdRec = document.createElement("td");
+        tdRec.className = "num";
+        tdRec.textContent = `${fmt(row.recoveredDiv, 4)} Div`;
+
+        const tdLoss = document.createElement("td");
+        tdLoss.className = "num " + (row.lossPct < -0.005 ? "loss-neg" : row.lossPct > 0.005 ? "loss-pos" : "loss-zero");
+        const sign = row.lossPct > 0.005 ? "+" : "";
+        tdLoss.textContent = `${sign}${fmt(row.lossPct, 2)}%`;
+
+        tr.appendChild(tdName);
+        tr.appendChild(tdAmt);
+        tr.appendChild(tdRec);
+        tr.appendChild(tdLoss);
+        el.compareBody.appendChild(tr);
+      });
+    }
+
+    function syncInputs() {
+      el.gameSelect.value = state.game;
+      el.leagueInput.value = state[state.game].league || "";
+      el.itemValue.value = state.itemValue;
+      el.itemUnit.value = state.itemUnit;
+      renderRatesTable();
+      renderResults();
+    }
+
+    async function fetchRates() {
+      const game = state.game;
+      const league = (el.leagueInput.value || "").trim() || DEFAULTS[game].league;
+      state[game].league = league;
+      el.fetchBtn.disabled = true;
+      showStatus("ok", "正在讀取匯率…");
+
+      try {
+        // rates.json 由 GitHub Actions 每小時從 poe.ninja 抓好，與網頁同站，不受 CORS 限制
+        const resp = await fetch("rates.json", { cache: "no-cache" });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const all = (await resp.json())[game] || {};
+        const names = Object.keys(all);
+        const hit = names.find(n => n.toLowerCase() === league.toLowerCase());
+        if (!hit) throw new Error(`找不到聯盟「${league}」，可用：${names.join("、") || "無"}`);
+        const rate = all[hit];
+        const keys = game === "poe1" ? { div: "div", ex: "ex" } : { div: "div", chaos: "chaos" };
+        const missing = [];
+        for (const [src, dst] of Object.entries(keys)) {
+          if (rate[src] > 0) {
+            state[game][dst + "Buy"] = state[game][dst + "Sell"] = roundTo(rate[src], 2);
+          } else missing.push(src);
+        }
+        state[game].league = hit;
+        saveState();
+        syncInputs();
+        showStatus("ok", `已更新 ${game === "poe1" ? "PoE 1" : "PoE 2"}（${hit}）poe.ninja 中間價；買賣價差預設為 0，可手動微調。` +
+          (missing.length ? `（${missing.join("、")} 暫無資料，維持原值）` : ""));
+      } catch (err) {
+        const local = location.protocol === "file:";
+        const msg = local
+          ? "從 file:// 開啟無法讀取 rates.json，請改用部署後的網址，或手動輸入匯率。"
+          : `讀取失敗（${err.message || "未知錯誤"}），請手動輸入匯率。`;
+        showStatus("error", msg, "https://poe.ninja/", "開啟 poe.ninja 查看");
+      } finally {
+        el.fetchBtn.disabled = false;
+      }
+    }
+
+    el.gameSelect.addEventListener("change", () => {
+      state.game = el.gameSelect.value === "poe2" ? "poe2" : "poe1";
+      clearStatus();
+      saveState();
+      syncInputs();
+    });
+
+    el.leagueInput.addEventListener("input", () => {
+      state[state.game].league = el.leagueInput.value;
+      saveState();
+    });
+
+    el.itemValue.addEventListener("input", () => {
+      state.itemValue = el.itemValue.value === "" ? "" : Number(el.itemValue.value);
+      saveState();
+      renderResults();
+    });
+
+    el.itemUnit.addEventListener("change", () => {
+      state.itemUnit = el.itemUnit.value;
+      saveState();
+      renderResults();
+    });
+
+    el.fetchBtn.addEventListener("click", fetchRates);
+
+    el.resetBtn.addEventListener("click", () => {
+      state = cloneDefaults();
+      clearStatus();
+      saveState();
+      syncInputs();
+    });
+
+    function runSelfTests() {
+      const r1 = calculate({
+        game: "poe1",
+        itemValue: 10,
+        itemUnit: "div",
+        poe1: { divBuy: 160, divSell: 155, exBuy: 15, exSell: 14 },
+        poe2: DEFAULTS.poe2
+      });
+      console.assert(!r1.error, "poe1 valid case should not error");
+      console.assert(r1.comparison[0].unit === "div", "divine should rank #1");
+      console.assert(r1.comparison[1].unit === "chaos", "chaos should beat exalted with lower spread");
+      console.assert(Math.abs(r1.comparison[1].recoveredDiv - 9.84375) < 1e-6, "chaos recoveredDiv check");
+
+      const r2 = calculate({
+        game: "poe2",
+        itemValue: 10,
+        itemUnit: "div",
+        poe1: DEFAULTS.poe1,
+        poe2: { divBuy: 285, divSell: 278, chaosBuy: 16, chaosSell: 15 }
+      });
+      console.assert(!r2.error, "poe2 valid case should not error");
+      console.assert(r2.comparison[0].unit === "div", "poe2 divine should rank #1");
+
+      const rZero = calculate({
+        game: "poe1",
+        itemValue: 0,
+        itemUnit: "div",
+        poe1: DEFAULTS.poe1,
+        poe2: DEFAULTS.poe2
+      });
+      console.assert(Boolean(rZero.error), "zero value should return error");
+    }
+
+    syncInputs();
+    runSelfTests();
+  </script>
+</body>
+</html>
+
